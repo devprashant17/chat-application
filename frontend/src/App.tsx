@@ -11,6 +11,7 @@ export default function App(){
 
   const clientId = useRef(Math.random().toString(36).slice(2));
   
+  const [connected, setConnected] = useState(false);
   const [connId, setConnId] = useState(0);
   const [room, setRoom] = useState(() => sessionStorage.getItem("room") ?? "");
   const [messages, setMessages] = useState<{ text: string; sent: boolean }[]>(() => {
@@ -30,31 +31,39 @@ export default function App(){
   }, [messages]);
 
   useEffect(() => {
-    const ws = new WebSocket("wss://chat-application-ntlq.onrender.com/");
-    wsRef.current = ws;
-  
-    ws.onopen = () => {
-      const savedRoom = sessionStorage.getItem("room");
-      if (savedRoom) {
-        ws.send(JSON.stringify({ type: "join", payload: { roomId: savedRoom } }));
-      }
-    };
+  const ws = new WebSocket("wss://chat-application-ntlq.onrender.com");
+  wsRef.current = ws;
+  let timer: number | undefined;
+
+  ws.onopen = () => {
+    setConnected(true);
+    const savedRoom = sessionStorage.getItem("room");
+    if (savedRoom) {
+      ws.send(JSON.stringify({ type: "join", payload: { roomId: savedRoom } }));
+    }
+  };
   ws.onmessage = (event) => {
     try {
       const { sender, text } = JSON.parse(event.data);
       setMessages((prev) => [...prev, { text, sent: sender === clientId.current }]);
     } catch {
       console.log("Unknown message:", event.data);
-    } 
+    }
   };
-  ws.onerror = () => console.log("Connection error");
-  ws.onclose = () => console.log("Disconnected");
+  ws.onclose = (e) => {
+    console.log("Closed with code", e.code);
+    setConnected(false);
+    timer = window.setTimeout(() => setConnId((id) => id + 1), 3000);
+  };
 
-    return () => {
-        ws.onmessage = null; // ignore late messages from the old room
-        ws.close();
-      };
-    }, [connId]);
+  return () => {
+    window.clearTimeout(timer);
+    ws.onmessage = null;
+    ws.onclose = null;
+    setConnected(false);
+    ws.close();
+  };
+}, [connId]);
 
   function resizeTextarea() {
     const el = textareaRef.current;
@@ -100,7 +109,7 @@ function leaveRoom(){
     <div className=' bg-[#131618] mb-4 w-[35vw] rounded-xl flex justify-around items-center h-15 '>
       {!room && <>
       <input ref={roomIdRef} className='bg-[#22282B] rounded-lg  p-2 text-slate-300' placeholder='Room ID please...' />
-      <div className='cursor-pointer p-2 rounded-lg  bg-[#B7F0D0]' onClick={joinRoom}>Join room</div>
+      <div className='cursor-pointer p-2 rounded-lg  bg-[#B7F0D0]' onClick={joinRoom}>{connected ? "Join room" : "Connecting..."}</div>
       </>}
       {room && <>
       <div className='bg-[#22282B] rounded-lg p-2 text-slate-300' >{room}</div>
