@@ -8,10 +8,20 @@ export default function App(){
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  const [messages, setMessages] = useState<{ text: string; sent: boolean }[]>([]);
+  const [messages, setMessages] = useState<{ text: string; sent: boolean }[]>(() => {
+  try {
+    return JSON.parse(sessionStorage.getItem("chat") ?? "[]");
+  } catch {
+    return [];
+  }
+});
   
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "nearest" });
+  }, [messages]);
+
+  useEffect(() => {
+  sessionStorage.setItem("chat", JSON.stringify(messages));
   }, [messages]);
 
   useEffect(()=>{
