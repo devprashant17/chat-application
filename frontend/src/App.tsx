@@ -86,7 +86,7 @@ function joinRoom(){
 
   ws.send(JSON.stringify({ type: "join", payload: { roomId } }));
   sessionStorage.setItem("room", roomId);
-  setRoom(roomId);  setRoom(roomId);
+  setRoom(roomId); 
 }
 
 function leaveRoom(){
