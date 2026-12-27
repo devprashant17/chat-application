@@ -7,8 +7,12 @@ export default function App(){
   const wsRef = useRef<WebSocket | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const roomIdRef = useRef<HTMLInputElement>(null);
+
+  const clientId = useRef(Math.random().toString(36).slice(2));
   
-  const [userCount,setUserCount] = useState(1);
+  const [connId, setConnId] = useState(0);
+  const [room, setRoom] = useState(() => sessionStorage.getItem("room") ?? "");
   const [messages, setMessages] = useState<{ text: string; sent: boolean }[]>(() => {
   try {
     return JSON.parse(sessionStorage.getItem("chat") ?? "[]");
@@ -25,23 +29,32 @@ export default function App(){
   sessionStorage.setItem("chat", JSON.stringify(messages));
   }, [messages]);
 
-useEffect(() => {
-  const ws = new WebSocket("ws://localhost:8080");
-  wsRef.current = ws;
-
+  useEffect(() => {
+    const ws = new WebSocket("ws://localhost:8080");
+    wsRef.current = ws;
+  
+    ws.onopen = () => {
+      const savedRoom = sessionStorage.getItem("room");
+      if (savedRoom) {
+        ws.send(JSON.stringify({ type: "join", payload: { roomId: savedRoom } }));
+      }
+    };
   ws.onmessage = (event) => {
-    const data = JSON.parse(event.data);
-    if (data.count !== undefined) {
-      setUserCount(data.count);
-    } else {
-      setMessages((prev) => [...prev, { text: data.text, sent: false }]);
-    }
+    try {
+      const { sender, text } = JSON.parse(event.data);
+      setMessages((prev) => [...prev, { text, sent: sender === clientId.current }]);
+    } catch {
+      console.log("Unknown message:", event.data);
+    } 
   };
   ws.onerror = () => console.log("Connection error");
   ws.onclose = () => console.log("Disconnected");
 
-  return () => ws.close();
-}, []);
+    return () => {
+        ws.onmessage = null; // ignore late messages from the old room
+        ws.close();
+      };
+    }, [connId]);
 
   function resizeTextarea() {
     const el = textareaRef.current;
@@ -50,27 +63,60 @@ useEffect(() => {
     el.style.height = `${el.scrollHeight}px`;
   }
 
-  function sendMessage(){
-    const ws = wsRef.current;
-    const text = textareaRef.current?.value.trim();
+function sendMessage(){
+  const ws = wsRef.current;
+  const text = textareaRef.current?.value.trim();
 
-    if (!text || ws?.readyState !== WebSocket.OPEN) return;
+  if (!text) return;
+  if (!room) return alert("Join a room first");
+  if (ws?.readyState !== WebSocket.OPEN) return alert("Not connected. Refresh the page.");
 
-    ws.send(JSON.stringify({ text }));
-    setMessages((prev) => [...prev, { text, sent: true }]);
-    textareaRef.current!.value = "";
-    resizeTextarea();
-  }
+  const message = JSON.stringify({ sender: clientId.current, text });
+  ws.send(JSON.stringify({ type: "chat", payload: { message } }));
+  textareaRef.current!.value = "";
+  resizeTextarea();
+}
 
-  return <div className="flex justify-center mt-20 ">
+function joinRoom(){
+  const ws = wsRef.current;
+  const roomId = roomIdRef.current?.value.trim(); 
+
+  if (room || !roomId) return;
+  if (ws?.readyState !== WebSocket.OPEN) return alert("Not connected. Refresh the page.");
+
+  ws.send(JSON.stringify({ type: "join", payload: { roomId } }));
+  sessionStorage.setItem("room", roomId);
+  setRoom(roomId);  setRoom(roomId);
+}
+
+function leaveRoom(){
+  sessionStorage.removeItem("room"); // don't rejoin on refresh
+  setRoom("");
+  setMessages([]);                   // clears the chat and its saved copy
+  setConnId((id) => id + 1);         // closes the old socket, opens a new one
+}
+
+  return <div className="flex flex-col items-center mt-10 ">
+    <div className=' bg-[#131618] mb-4 w-[35vw] rounded-xl flex justify-around items-center h-15 '>
+      {!room && <>
+      <input ref={roomIdRef} className='bg-[#22282B] rounded-lg  p-2 text-slate-300' placeholder='Room ID please...' />
+      <div className='cursor-pointer p-2 rounded-lg  bg-[#B7F0D0]' onClick={joinRoom}>Join room</div>
+      </>}
+      {room && <>
+      <div className='bg-[#22282B] rounded-lg p-2 text-slate-300' >{room}</div>
+      <div className='cursor-pointer p-2 rounded-lg text-slate-300' onClick={leaveRoom}>
+        Joined room (click to leave)
+      </div>
+      </>}
+    </div>
     <div className="h-[80vh] w-[35vw] grid grid-rows-[auto_1fr_auto] [scrollbar-color:#475569_#131618] [scrollbar-width:thin]">
       <div className="bg-[#22282B] text-slate-100 rounded-t-3xl p-4 pr-7 pl-7 border border-slate-500 border-b-0">
         <div className="flex justify-between items-center">
           <div className="flex items-center">
             <div className="h-12 w-12 mr-2 bg-[#243B32] rounded-xl flex justify-center items-center cursor-pointer">#</div>
             <div>
-              <div className="ml-3 font-bold cursor-pointer">Studio Chat</div>
-              <div className="text-[14px] text-slate-300 flex cursor-pointer"><Dot className='text-slate-100 '/>{userCount} members online </div>
+              <div className="ml-3 font-bold cursor-pointer">{room}</div>
+              <div className="text-[14px] text-slate-300 flex cursor-pointer"><Dot className='text-slate-100 '/> {room ? "Connected" : "Not joined"} </div>
             </div>
           </div>
           <div className="h-9 w-9 border border-slate-500 rounded-xl flex justify-center items-center cursor-pointer"><Ellipsis className='text-slate-300'/></div>

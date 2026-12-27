@@ -19,7 +19,8 @@ wss.on("connection", (socket) => {
             allSockets.push({
                 socket,
                 room: parsedMsg.payload.roomId
-            })
+            });
+
         }
 
         if(parsedMsg.type==="chat"){
