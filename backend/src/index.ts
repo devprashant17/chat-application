@@ -1,14 +1,23 @@
-import {WebSocketServer,  WebSocket} from "ws";
+import { WebSocketServer, WebSocket } from "ws";
 
-const ws = new WebSocketServer({port:8080})
+const wss = new WebSocketServer({ port: 8080 });
 
-ws.on("connection", (socket) => {
+function sendCount() {
+  const data = JSON.stringify({ count: wss.clients.size });
+  wss.clients.forEach((client) => {
+    if (client.readyState === WebSocket.OPEN) client.send(data);
+  });
+}
+
+wss.on("connection", (socket) => {
+  sendCount();
+  socket.on("close", sendCount);
+
   socket.on("message", (data) => {
-    ws.clients.forEach((client) => {
-      if (client !== socket && client.readyState === client.OPEN) {
+    wss.clients.forEach((client) => {
+      if (client !== socket && client.readyState === WebSocket.OPEN) {
         client.send(data.toString());
       }
     });
   });
 });
-

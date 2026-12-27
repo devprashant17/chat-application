@@ -7,7 +7,8 @@ export default function App(){
   const wsRef = useRef<WebSocket | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-
+  
+  const [userCount,setUserCount] = useState(1);
   const [messages, setMessages] = useState<{ text: string; sent: boolean }[]>(() => {
   try {
     return JSON.parse(sessionStorage.getItem("chat") ?? "[]");
@@ -24,20 +25,23 @@ export default function App(){
   sessionStorage.setItem("chat", JSON.stringify(messages));
   }, [messages]);
 
-  useEffect(()=>{
-      const ws = new WebSocket("ws://localhost:8080");
-      wsRef.current = ws;
-      ws.onopen = ()=>{
-        console.log("Connected!");
-      }
-      ws.onmessage = (event) => {
-        setMessages((prev) => [...prev, { text: String(event.data), sent: false }]);
-      };
-      ws.onerror = () => console.log("Connection error");
-      ws.onclose = () => console.log("Disconnected");
+useEffect(() => {
+  const ws = new WebSocket("ws://localhost:8080");
+  wsRef.current = ws;
 
-      return () => ws.close();
-    },[]);
+  ws.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+    if (data.count !== undefined) {
+      setUserCount(data.count);
+    } else {
+      setMessages((prev) => [...prev, { text: data.text, sent: false }]);
+    }
+  };
+  ws.onerror = () => console.log("Connection error");
+  ws.onclose = () => console.log("Disconnected");
+
+  return () => ws.close();
+}, []);
 
   function resizeTextarea() {
     const el = textareaRef.current;
@@ -52,7 +56,7 @@ export default function App(){
 
     if (!text || ws?.readyState !== WebSocket.OPEN) return;
 
-    ws.send(text);
+    ws.send(JSON.stringify({ text }));
     setMessages((prev) => [...prev, { text, sent: true }]);
     textareaRef.current!.value = "";
     resizeTextarea();
@@ -66,7 +70,7 @@ export default function App(){
             <div className="h-12 w-12 mr-2 bg-[#243B32] rounded-xl flex justify-center items-center cursor-pointer">#</div>
             <div>
               <div className="ml-3 font-bold cursor-pointer">Studio Chat</div>
-              <div className="text-[14px] text-slate-300 flex cursor-pointer"><Dot className='text-slate-100 '/> 3 members online </div>
+              <div className="text-[14px] text-slate-300 flex cursor-pointer"><Dot className='text-slate-100 '/>{userCount} members online </div>
             </div>
           </div>
           <div className="h-9 w-9 border border-slate-500 rounded-xl flex justify-center items-center cursor-pointer"><Ellipsis className='text-slate-300'/></div>
