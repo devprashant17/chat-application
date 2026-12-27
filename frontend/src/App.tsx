@@ -30,7 +30,7 @@ export default function App(){
   }, [messages]);
 
   useEffect(() => {
-    const ws = new WebSocket("wss://https://chat-application-ntlq.onrender.com/");
+    const ws = new WebSocket("wss://chat-application-ntlq.onrender.com/");
     wsRef.current = ws;
   
     ws.onopen = () => {
