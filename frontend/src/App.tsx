@@ -1,8 +1,47 @@
 import { Dot,Ellipsis,Paperclip,Send} from 'lucide-react';
 import Incomingmsg from './components/incomingmsg';
 import Outgoingmsg from './components/outgoingmsg';
+import { useEffect,useRef,useState   } from 'react';
 
 export default function App(){
+  const wsRef = useRef<WebSocket | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [messages, setMessages] = useState<{ text: string; sent: boolean }[]>([]);
+
+useEffect(()=>{
+      const ws = new WebSocket("ws://localhost:8080");
+      wsRef.current = ws;
+      ws.onopen = ()=>{
+        console.log("Connected!");
+      }
+      ws.onmessage = (event) => {
+        setMessages((prev) => [...prev, { text: String(event.data), sent: false }]);
+      };
+      ws.onerror = () => console.log("Connection error");
+      ws.onclose = () => console.log("Disconnected");
+
+      return () => ws.close();
+    },[]);
+
+  function resizeTextarea() {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }
+
+  function sendMessage(){
+    const ws = wsRef.current;
+    const text = textareaRef.current?.value.trim();
+
+    if (!text || ws?.readyState !== WebSocket.OPEN) return;
+
+    ws.send(text);
+    setMessages((prev) => [...prev, { text, sent: true }]);
+    textareaRef.current!.value = "";
+    resizeTextarea();
+  }
+
   return <div className="flex justify-center mt-20 ">
     <div className="h-[80vh] w-[35vw] grid grid-rows-[1fr_7fr] ">
       <div className="bg-[#22282B] text-slate-100 rounded-t-3xl p-4 pr-7 pl-7 border border-slate-500 border-b-0">
@@ -19,19 +58,23 @@ export default function App(){
       </div>
       <div className="bg-[#131618] text-slate-100 border border-slate-500">
         <div className='ml-8 mr-8'>
-          <Incomingmsg msg="HI" />
-          <Incomingmsg msg="How are you?"/>
-          <Incomingmsg msg="Yesterday, I was wondering why I was a bit upset. It could be because there is noone I can share my sorrow with."/>
-          
-          <Outgoingmsg msg="Prajwal Chor"/>
-          <Outgoingmsg msg="Yesterday, I was wondering why I was a bit upset. It could be because there is noone I can share my sorrow with." />
+          {messages.map((m, i) =>
+          m.sent
+            ? <Outgoingmsg key={i} msg={m.text} />
+            : <Incomingmsg key={i} msg={m.text} />
+        )}
         </div>
       </div>
       <div className="bg-[#131618] text-slate-100 rounded-b-3xl p-4 pr-7 pl-7 border  border-slate-500 border-t-0 ">
-        <div className='h-14 bg-[#22282B] flex justify-between items-center border border-slate-500  rounded-xl'>
-          <Paperclip className='w-6 h-6 ml-4 mr-4 cursor-pointer' />
-          <input type="text" placeholder='Enter message...' className='w-[100%] h-8 bg-[#22282B] outline-none' /> 
-          <div className='w-14 h-10 mr-4 ml-4 flex justify-center items-center cursor-pointer bg-[#B7F0D0] text-[#243B32] rounded-xl'> <Send className='w-6 h-6' /></div>
+        <div className='min-h-14 py-2 bg-[#22282B] flex justify-between items-center border border-slate-500  rounded-xl'>
+          <Paperclip className='w-6 h-6 ml-4 mr-4 shrink-0 cursor-pointer' />
+          <textarea ref={textareaRef} rows={1} onInput={resizeTextarea} onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault(); // stops Enter from adding a new line
+                sendMessage();
+              }
+            }} placeholder='Enter message...' className='flex-1 min-w-0 my-1 py-1 leading-6 max-h-32 overflow-y-auto resize-none bg-transparent outline-none' /> 
+          <div onClick={sendMessage} className='w-14 h-10 mr-4 ml-4 flex justify-center items-center cursor-pointer bg-[#B7F0D0] text-[#243B32] rounded-xl'> <Send className='w-6 h-6' /></div>
         </div>
         <div className=' flex flex-col items-end mt-1'>
             <div className='text-slate-400 text-[12px]'><b className='text-slate-200'>Enter</b> to send  |  <b className='text-slate-200'>Shift + Enter </b> for a new line</div>

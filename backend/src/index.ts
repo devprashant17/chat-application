@@ -2,20 +2,13 @@ import {WebSocketServer,  WebSocket} from "ws";
 
 const ws = new WebSocketServer({port:8080})
 
-let userCount = 0;
-let allSockets: WebSocket[] = [];
-
-ws.on('connection',(socket)=>{
-    allSockets.push(socket);
-    userCount ++;
-    console.log("User Connected #"+userCount);
-
-    socket.on("message",(msg)=>{
-        let i = 0;
-        allSockets.forEach(element => {
-            i++;
-            element.send("Someone: " + msg.toString());
-        });  
+ws.on("connection", (socket) => {
+  socket.on("message", (data) => {
+    ws.clients.forEach((client) => {
+      if (client !== socket && client.readyState === client.OPEN) {
+        client.send(data.toString());
+      }
     });
+  });
 });
 
